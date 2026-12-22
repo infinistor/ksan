@@ -1,5 +1,7 @@
 # KSAN : Software Defined Storage for Objects
 
+⚠️ **v1.4.2 이하를 사용 중이면 v1.4.3으로 업데이트해 주십시오.** 인증 없이 데이터에 접근할 수 있는 보안 취약점을 수정했습니다. 업데이트 전에 [v1.4.3 보안 업데이트](#v143-보안-업데이트)를 확인해 주십시오.
+
 ## Overview
 
 [KSAN](https://github.com/infinistor/ksan)은 대규모 오브젝트 스토리지 서비스를 안정적이며 효율적으로 제공하기 위해 설계된 소프트웨어 정의 오브젝트 스토리지 시스템입니다.
@@ -73,13 +75,57 @@ KSAN 시스템은 메타데이터를 관리하기 위해 MariaDB와 같은 RDBMS
 
 <br><br>
 
+## v1.4.3 보안 업데이트
+
+### 수정한 내용
+
+| 항목 | 영향받는 버전 | 내용 |
+|---|---|---|
+| KVE-2026-3881 | v1.0.0 ~ v1.4.2 | ksanOSD가 인증 없이 서버의 파일을 읽고 쓰고 삭제할 수 있게 하던 문제를 수정했습니다. |
+| KVE-2026-3882 | v1.2.0 ~ v1.4.2 | ksanGW의 Azure Blob 호환 포트(10000)에서 인증을 우회할 수 있던 문제를 수정했습니다. |
+| KVE-2026-3901 | v1.0.0 ~ v1.4.2 | ksanGW가 객체 업로드(PUT) 요청의 서명을 확인하지 않던 문제를 수정했습니다. |
+| GCS JSON API | v1.3.1 ~ v1.4.2 | 인증을 지원하지 않는 Google Cloud Storage JSON API(`/storage/v1/`)를 제거했습니다. |
+
+같은 파트를 다시 올리거나 여러 파트를 동시에 올릴 때 멀티파트 업로드가 실패하거나 파트가 유실될 수 있던 문제도 함께 수정했습니다.
+
+### 업데이트 전에 확인할 내용
+
+* **모든 노드의 ksanGW와 ksanOSD를 함께 업데이트해야 합니다.** v1.4.3은 이전 버전의 ksanGW, ksanOSD와 통신할 수 없으므로 한 대씩 나누어 업데이트할 수 없습니다. 서비스를 멈출 수 있는 시간에 진행해 주십시오.
+* 모든 노드의 `/usr/local/ksan/etc/ksanAgent.conf`에 있는 `PortalApiKey` 값이 같아야 합니다. 값이 없거나 다르면 ksanGW와 ksanOSD가 통신할 수 없습니다.
+* Azure Blob 호환 API를 사용한다면 설정과 계정 키를 바꿔야 합니다. 아래 [Azure Blob 호환 API](#azure-blob-호환-api)를 참조해 주십시오.
+* GCS JSON API를 사용한다면 S3 호환 API로 바꿔야 합니다.
+
+### 업데이트 순서
+
+1. 모든 노드의 ksanGW를 멈춘 뒤 ksanOSD를 멈춥니다.
+2. 모든 노드의 ksanGW와 ksanOSD를 v1.4.3으로 교체합니다.
+3. 모든 노드의 ksanOSD를 시작한 뒤 ksanGW를 시작합니다.
+4. 객체 업로드, 다운로드, 삭제가 되는지 확인합니다.
+
+### 업데이트 후에 할 일
+
+* ksanOSD 포트(기본 6300)와 Azure Blob 호환 포트(10000)는 방화벽으로 필요한 곳에서만 접근할 수 있게 해 주십시오. ksanOSD 포트는 스토리지 내부망에서만 열어야 합니다.
+* ksanOSD 포트가 외부에서 접근할 수 있는 상태였다면 `PortalApiKey`, MQ 비밀번호, S3 사용자의 비밀 키가 유출되었을 수 있으므로 교체해 주십시오.
+
+### Azure Blob 호환 API
+
+* Azure Blob 호환 포트(10000)는 기본으로 열지 않습니다. 사용하려면 GW 설정에 `"azure": "on"`을 넣고 모든 ksanGW를 다시 시작해 주십시오.
+* 계정 키는 S3 사용자의 **비밀 키**를 Base64로 인코딩한 값으로 바뀌었습니다. 클라이언트의 계정 키를 바꿔 주십시오.
+
+### S3 클라이언트
+
+* 서명이 올바르지 않은 업로드는 이제 `403`으로 거부합니다.
+* `x-amz-content-sha256`에 본문의 SHA-256 값, `UNSIGNED-PAYLOAD`, `STREAMING-AWS4-HMAC-SHA256-PAYLOAD`를 사용할 수 있습니다. `-TRAILER`로 끝나는 값은 지원하지 않으며 업로드를 거부합니다.
+* 최신 AWS SDK에서 업로드가 거부되면 체크섬 계산 설정(`request_checksum_calculation`)을 `when_required`로 바꿔 주십시오.
+
+<br><br>
+
 ## KSAN 시작하기
 
 * [Quick Start Guide](http://vpn.pspace.com:3000/share/d3d24a01-5795-4398-8d90-6c7078efb227/doc/quick-start-guide-rC1ZgcsjS3)
 * [KSAN CLI Usage](http://vpn.pspace.com:3000/share/d3d24a01-5795-4398-8d90-6c7078efb227/doc/ksan-cli-usage-PMTp2vuLMK)
 * [KSAN S3-Compatible APIs](http://vpn.pspace.com:3000/share/d3d24a01-5795-4398-8d90-6c7078efb227/doc/ksangw-s3-compatible-apis-YQ4FxMK0WO)
 * [KSAN AZURE-Compatible BLOB APIs](http://vpn.pspace.com:3000/share/d3d24a01-5795-4398-8d90-6c7078efb227/doc/ksangw-blob-apis-2uUmS24H5E)
-* [GCP Cloud Storage Compatible API List](http://vpn.pspace.com:3000/share/d3d24a01-5795-4398-8d90-6c7078efb227/doc/ksangw-gcp-storage-apis-yo5cfooY0K)
 
 <br><br><br>
 
