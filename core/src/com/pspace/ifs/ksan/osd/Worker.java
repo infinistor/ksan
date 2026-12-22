@@ -29,6 +29,7 @@ import com.pspace.ifs.ksan.libs.DiskManager;
 import com.pspace.ifs.ksan.libs.HeartbeatManager;
 import com.pspace.ifs.ksan.libs.config.AgentConfig;
 import com.pspace.ifs.ksan.libs.osd.OSDClient;
+import com.pspace.ifs.ksan.libs.osd.OsdAuth;
 import com.pspace.ifs.ksan.libs.Constants;
 
 import com.google.common.base.Strings;
@@ -52,8 +53,6 @@ public class Worker implements Runnable {
     @Override
     public void run() {
         try {
-            byte[] buffer = new byte[OSDConstants.HEADERSIZE];
-            // DataInputStream di = new DataInputStream(socket.getInputStream());
             boolean flag = true;
 
             while (true) {
@@ -68,30 +67,21 @@ public class Worker implements Runnable {
                     socket.close();
                     break;
                 }
-                byte[] lengthBuffer = new byte[length];
-                int reads = socket.getInputStream().read(lengthBuffer, 0, length);
-                if (reads != length) {
-                    logger.error("header length. read length is not equal to length : {} != {}", reads, length);
-                }
 
-                String strLength = new String(lengthBuffer, StandardCharsets.UTF_8);
-                length = Integer.parseInt(strLength);
-                
-                logger.info("header length : {}", length);
-                // if (length > OSDConstants.HEADERSIZE) {
-                //     logger.error("Header size is too big : {}", length);
-                //     break;
-                // }
-
-                reads = socket.getInputStream().read(buffer, 0, length);
-                if (reads != length) {
-                    logger.error("header. read length is not equal to length : {} != {}", reads, length);
+                String header = readAuthenticatedHeader(length);
+                if (header == null) {
+                    break;
                 }
-                String indicator = new String(buffer, 0, OsdData.INDICATOR_SIZE, StandardCharsets.UTF_8);
-                String header = new String(buffer, 0, length, StandardCharsets.UTF_8);
                 logger.debug("read header : {}", header);
                 String[] headers = header.split(OsdData.DELIMITER, -1);
-                
+                String indicator = headers[0];
+
+                if (!OsdPathGuard.isAllowed(headers)) {
+                    logger.error("request is rejected. path is not allowed. socket : {}, indicator : {}, path : {}",
+                        socket.getRemoteSocketAddress(), indicator, headers.length > OsdData.PATH_INDEX ? headers[OsdData.PATH_INDEX] : "");
+                    break;
+                }
+
                 switch (indicator) {
                 case OsdData.GET:
                     get(headers);
@@ -170,7 +160,7 @@ public class Worker implements Runnable {
                     break;
                 }
             }
-        } catch (IOException | NoSuchAlgorithmException e) {
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
             logger.info("socket : {} - {}", socket.getRemoteSocketAddress().toString(), e.getMessage());
             PrintStack.logging(logger, e);
         } finally {
@@ -182,6 +172,34 @@ public class Worker implements Runnable {
                 logger.error(e.getMessage());
             }
         }
+    }
+
+    /**
+     * 접속한 상대가 키를 가졌는지 확인하고 요청 헤더를 돌려준다. 확인하지 못하면 null (OsdAuth 참고).
+     * 인증 전에는 아무 응답도 하지 않고, 작업 스레드를 오래 잡지 못하게 시간을 제한한다.
+     */
+    private String readAuthenticatedHeader(int digits) throws IOException {
+        socket.setSoTimeout(OsdAuth.TIMEOUT_MS);
+
+        byte[] hello = OsdAuth.readFrame(socket.getInputStream(), digits, OsdAuth.HELLO_MAX_LENGTH);
+        if (!OsdAuth.HELLO.equals(new String(hello, StandardCharsets.UTF_8))) {
+            logger.error("request is rejected. not authenticated. socket : {}", socket.getRemoteSocketAddress());
+            return null;
+        }
+
+        byte[] nonce = OsdAuth.newNonce();
+        socket.getOutputStream().write(nonce);
+        socket.getOutputStream().flush();
+
+        byte[] header = OsdAuth.readFrame(socket.getInputStream(), socket.getInputStream().read(), OSDConstants.HEADERSIZE);
+        byte[] mac = OsdAuth.readFully(socket.getInputStream(), OsdAuth.MAC_LENGTH);
+        if (!OsdAuth.verify(nonce, header, mac)) {
+            logger.error("request is rejected. authentication failed. check PortalApiKey in ksanAgent.conf. socket : {}", socket.getRemoteSocketAddress());
+            return null;
+        }
+
+        socket.setSoTimeout(0);
+        return new String(header, StandardCharsets.UTF_8);
     }
 
     private void get(String[] headers) throws IOException {
@@ -633,6 +651,10 @@ public class Worker implements Runnable {
         File srcFile = new File(KsanUtils.makeObjPath(srcPath, srcObjId, srcVersionId));
         try (FileInputStream fis = new FileInputStream(srcFile)) {
             if (localIP.equals(destIP)) {
+                if (!OsdPathGuard.isAllowedDisk(destPath)) {
+                    logger.error("copy is rejected. destination path is not allowed : {}", destPath);
+                    return;
+                }
                 File file = new File(KsanUtils.makeObjPath(destPath, destObjId, destVersionId));
                 File tmpFile = new File(KsanUtils.makeTempPath(destPath, destObjId, destVersionId));
                 File trashFile = new File(KsanUtils.makeTrashPath(destPath, destObjId, destVersionId));
@@ -1164,6 +1186,9 @@ public class Worker implements Runnable {
                                 // check local path
                                 if (DiskManager.getInstance().getLocalPath(objDiskId) != null) {
                                     // get local
+                                    if (!OsdPathGuard.isAllowedFile(objPath)) {
+                                        throw new IOException("part path is not allowed : " + objPath);
+                                    }
                                     File partFile = new File(objPath);
                                     try (FileInputStream fis = new FileInputStream(partFile)) {
                                         if (isRange) {
@@ -1242,6 +1267,9 @@ public class Worker implements Runnable {
                             // check local path
                             if (DiskManager.getInstance().getLocalPath(objDiskId) != null) {
                                 // get local
+                                if (!OsdPathGuard.isAllowedFile(objPath)) {
+                                    throw new IOException("part path is not allowed : " + objPath);
+                                }
                                 File partFile = new File(objPath);
                                 try (FileInputStream fis = new FileInputStream(partFile)) {
                                     if (isRange) {
@@ -1711,26 +1739,7 @@ public class Worker implements Runnable {
     }
 
     private void sendHeader(Socket socket, String header) throws IOException {
-        // byte[] buffer = header.getBytes(Constants.CHARSET_UTF_8);
-        // int size = buffer.length;
-        
-        // DataOutputStream so = new DataOutputStream(socket.getOutputStream());
-        
-        // so.writeInt(size);
-        // so.write(buffer, 0, size);
-        // so.flush();
-
-        byte[] buffer = header.getBytes(Constants.CHARSET_UTF_8);
-        String strLength = Integer.toString(buffer.length);
-        byte[] lengthBuffer = strLength.getBytes(Constants.CHARSET_UTF_8);
-
-        byte length = (byte)lengthBuffer.length;
-        socket.getOutputStream().write(length);
-        socket.getOutputStream().write(lengthBuffer, 0, length);
-        
-        socket.getOutputStream().write(buffer, 0, buffer.length);
-        socket.getOutputStream().flush();
-        logger.info("send header size : {}", buffer.length);
+        OsdAuth.sendHeader(socket, header);
     }
 
     private void sendData(String ETag, long fileSize) throws IOException {

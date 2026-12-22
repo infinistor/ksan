@@ -25,6 +25,13 @@ java -jar -Dlogback.configurationFile=/usr/local/ksan/etc/ksanOSD_log_conf.xml k
 * 로그 파일 위치
   * /var/log/ksan/osd/osd.log
 
+## 보안 (KVE-2026-3881)
+* OSD는 요청마다 상대를 인증합니다. 인증 키는 `/usr/local/ksan/etc/ksanAgent.conf`의 `PortalApiKey`에서 만들므로 모든 노드의 값이 같아야 합니다.
+* 요청의 경로는 포털에 등록된 이 서버의 디스크 경로 안에 있을 때만 처리합니다.
+* 이전 버전의 GW, OSD와는 통신할 수 없습니다. 모든 노드의 GW와 OSD를 함께 업데이트해야 합니다.
+* OSD 포트(기본 6300)가 외부에 열려 있었다면 업데이트 후 `PortalApiKey`, MQ 비밀번호, S3 사용자의 비밀 키를 교체하세요.
+* 본문은 암호화하지 않으므로 OSD 포트는 방화벽으로 스토리지 내부망에서만 접근할 수 있게 하세요.
+
 ## 구동 환경
 
 * OS : CentOS Linux release 7.5 이상
