@@ -62,7 +62,7 @@ public class S3User {
         this.userEmail = email;
         this.accessKey = access;
         this.accessSecret = secret;
-        this.azureKey = new String(java.util.Base64.getEncoder().encode(access.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        this.azureKey = makeAzureKey(secret);
         userDiskPools = new ArrayList<HashMap<String, String>>();
         for (int i = 0; i < diskpools.size(); i++) {
             JSONObject item = (JSONObject)diskpools.get(i);
@@ -126,7 +126,6 @@ public class S3User {
 
     public void setAccessKey(String accessKey) {
         this.accessKey = accessKey;
-        this.azureKey = new String(java.util.Base64.getEncoder().encode(accessKey.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
     }
 
     public String getAccessSecret() {
@@ -135,6 +134,12 @@ public class S3User {
 
     public void setAccessSecret(String accessSecret) {
         this.accessSecret = accessSecret;
+        this.azureKey = makeAzureKey(accessSecret);
+    }
+
+    /** 액세스 키는 요청에 그대로 드러나므로 비밀 키로 만든다. */
+    private static String makeAzureKey(String secret) {
+        return java.util.Base64.getEncoder().encodeToString(Strings.nullToEmpty(secret).getBytes(StandardCharsets.UTF_8));
     }
 
     public String getAzureKey() {

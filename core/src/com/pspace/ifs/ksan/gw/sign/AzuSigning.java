@@ -12,6 +12,10 @@ package com.pspace.ifs.ksan.gw.sign;
 
 import org.apache.commons.codec.binary.Base64;
 
+import java.util.Locale;
+import java.util.List;
+import java.util.ArrayList;
+import java.security.MessageDigest;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -36,6 +40,7 @@ import com.google.common.base.Strings;
 import com.google.common.net.HttpHeaders;
 
 public class AzuSigning {
+    private static final String SHARED_KEY = "SharedKey";
     private AzuParameter parameter;
     private String stringToSign;
     private String contentEncoding;
@@ -69,22 +74,29 @@ public class AzuSigning {
 
         this.parameter = parameter;
         String authentication = parameter.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
-        if (authentication == null) {
-            logger.info("does not have Authorization header ...");
-            S3User user = S3UserManager.getInstance().getUserByName(parameter.getUserName());
-            if (user == null) {
-                logger.error("User not found : {}", parameter.getUserName());
-            } else {
-                parameter.setUser(user);
-            }
-            return;
+        if (Strings.isNullOrEmpty(authentication)) {
+            logger.error("does not have Authorization header ...");
+            throw new Exception("Authorization header is missing");
         }
-        logger.debug("authentication : {}", authentication);
-        String[] auths = authentication.split(" ");
-        String[] sharedKeys = auths[1].split(":");
+
+        // SharedKey <account>:<signature>
+        String[] auths = authentication.trim().split(" +");
+        if (auths.length != 2 || !auths[0].equalsIgnoreCase(SHARED_KEY)) {
+            throw new Exception("Authorization header is invalid");
+        }
+        String[] sharedKeys = auths[1].split(":", 2);
+        if (sharedKeys.length != 2 || sharedKeys[0].isEmpty() || sharedKeys[1].isEmpty()) {
+            throw new Exception("Authorization header is invalid");
+        }
         String account = sharedKeys[0];
         String key = sharedKeys[1];
-        logger.debug("account : {}, key : {}", account, key);
+        logger.debug("account : {}", account);
+
+        // 서명한 계정과 URL 의 계정이 다르면 다른 계정으로 처리될 수 있다.
+        if (!account.equals(parameter.getUserName())) {
+            logger.error("account does not match : {}, {}", account, parameter.getUserName());
+            throw new Exception("account does not match");
+        }
 
         // String x_ms_client_request_id = parameter.getRequest().getHeader(AzuConstants.X_MS_CLIENT_REQUEST_ID);
         // String x_ms_date = parameter.getRequest().getHeader(AzuConstants.X_MS_DATE);
@@ -109,15 +121,10 @@ public class AzuSigning {
 
         logger.debug("stringToSign : {}", stringToSign);
         String authKey = getAuthenticationString(account, stringToSign);
-        if (authKey == null) {
-            throw new Exception();
-        }
-
-        if (key.equals(authKey)) {
-            logger.info("match key : {}, {}", key, authKey);
-        } else {
-            logger.info("does not match key : {}, {}", key, authKey);
-            throw new Exception();
+        if (Strings.isNullOrEmpty(authKey)
+            || !MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8), authKey.getBytes(StandardCharsets.UTF_8))) {
+            logger.error("signature does not match. account : {}", account);
+            throw new Exception("signature does not match");
         }
     }
 
@@ -183,47 +190,20 @@ public class AzuSigning {
             uri = URLDecoder.decode(uri, AzuConstants.CHARSET_UTF_8);
             resource += uri;
 
-            if (!Strings.isNullOrEmpty(parameter.getComp())) {
-                if (!Strings.isNullOrEmpty(resource)) {
-                    resource += "\n";
+            // 모든 쿼리 항목을 이름순으로 서명에 넣는다.
+            SortedMap<String, List<String>> queries = new TreeMap<String, List<String>>();
+            for (String query : Strings.nullToEmpty(parameter.getRequest().getQueryString()).split("&")) {
+                if (query.isEmpty()) {
+                    continue;
                 }
-                resource += "comp:" + parameter.getComp();
+                String[] item = query.split("=", 2);
+                String name = URLDecoder.decode(item[0], AzuConstants.CHARSET_UTF_8).toLowerCase(Locale.ROOT);
+                String value = item.length > 1 ? URLDecoder.decode(item[1], AzuConstants.CHARSET_UTF_8) : "";
+                queries.computeIfAbsent(name, k -> new ArrayList<String>()).add(value);
             }
-            if (!Strings.isNullOrEmpty(parameter.getDelimiter())) {
-                if (!Strings.isNullOrEmpty(resource)) {
-                    resource += "\n";
-                }
-                resource += "delimiter:" + parameter.getDelimiter();
-            }
-            if (!Strings.isNullOrEmpty(parameter.getInclude())) {
-                if (!Strings.isNullOrEmpty(resource)) {
-                    resource += "\n";
-                }
-                resource += "include:" + parameter.getInclude();
-            }
-            if (!Strings.isNullOrEmpty(parameter.getMaxResults())) {
-                if (!Strings.isNullOrEmpty(resource)) {
-                    resource += "\n";
-                }
-                resource += "maxresults:" + parameter.getMaxResults();
-            }
-            if (!Strings.isNullOrEmpty(parameter.getPrefix())) {
-                if (!Strings.isNullOrEmpty(resource)) {
-                    resource += "\n";
-                }
-                resource += "prefix:" + parameter.getPrefix();
-            }
-            if (!Strings.isNullOrEmpty(parameter.getRestype())) {
-                if (!Strings.isNullOrEmpty(resource)) {
-                    resource += "\n";
-                }
-                resource += "restype:" + parameter.getRestype();
-            }
-            if (!Strings.isNullOrEmpty(parameter.getTimeout())) {
-                if (!Strings.isNullOrEmpty(resource)) {
-                    resource += "\n";
-                }
-                resource += "timeout:" + parameter.getTimeout();
+            for (Map.Entry<String, List<String>> entry : queries.entrySet()) {
+                Collections.sort(entry.getValue());
+                resource += "\n" + entry.getKey() + ":" + String.join(",", entry.getValue());
             }
         } catch (Exception e) {
             PrintStack.logging(logger, e);

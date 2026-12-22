@@ -70,6 +70,12 @@
 java -jar -Dlogback.configurationFile=/usr/local/ksan/etc/ksanGW_log_conf.xml ksanGW.jar &
 ```
 
+## 보안 (KVE-2026-3882)
+* Azure Blob 호환 포트(10000)는 기본으로 열지 않습니다. 사용하려면 GW 설정에 `"azure": "on"`을 넣고 모든 GW를 다시 시작하세요.
+* 모든 요청에 SharedKey 서명이 필요하며, 컨테이너의 소유자만 접근할 수 있습니다. 익명 접근은 지원하지 않습니다.
+* Azure 계정 키는 S3 사용자의 **비밀 키**를 Base64로 인코딩한 값입니다. 이전 버전은 액세스 키로 만들었으므로 클라이언트의 계정 키를 바꿔야 합니다.
+* 이 포트는 HTTP만 지원하므로 방화벽으로 필요한 곳에서만 접근할 수 있게 하세요.
+
 ## 로그 파일
 * 설정 파일 : ksanGW_log_conf.xml (/usr/local/ksan/etc/ksanGW_log_conf.xml)
 * 로그 파일 위치

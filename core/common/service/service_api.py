@@ -100,6 +100,7 @@ S3DefaultConfigInfo = [
     {'key': 'max_list_size', 'value': S3DefaultGwMaxListSize, 'type': int, 'question': 'Insert max sist size'},
     {'key': 'max_timeskew', 'value': S3DefaultGwMaxTimeSkew, 'type': int, 'question': 'Insert max time skew'},
     {'key': 'logging', 'value': S3DefaultGwLogging, 'type': str, 'question': 'Insert logging on/off', 'valid_answer_list': ['on', 'off']},
+    {'key': 'azure', 'value': 'off', 'type': str, 'question': 'Insert azure compatible port on/off', 'valid_answer_list': ['on', 'off']},
     {'key': 'osd_port', 'value': S3DefaultGwOsdPort, 'type': int, 'question': 'Insert ksanOSD port'},
     {'key': 'jetty_max_threads', 'value': S3DefaultGwJettyMaxThreads, 'type': int,
      'question': 'Insert Jetty max thread count'},

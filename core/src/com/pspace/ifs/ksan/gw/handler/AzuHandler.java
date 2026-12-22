@@ -176,7 +176,9 @@ public class AzuHandler {
 		try {
             azuParameter.setUser(new AzuSigning(azuParameter).getUser());
 		} catch (Exception e) {
+			logger.error("authentication failed : {}", e.getMessage());
 			writeSigningError(request, response);
+			return;
 		}
 
 		if (azuParameter.getComp().equalsIgnoreCase(AzuConstants.COMP_PROPERTIES) && azuParameter.getRestype().equalsIgnoreCase(AzuConstants.RESTYPE_ACCOUNT)) {
@@ -186,6 +188,7 @@ public class AzuHandler {
 		}
 		
 		AzuRequest azuRequest = azuRequestFactory.createRequest(azuParameter);
+		azuRequest.checkContainerOwner();
 		azuRequest.process();
     }
 
