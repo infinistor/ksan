@@ -99,6 +99,8 @@ KSAN 시스템은 메타데이터를 관리하기 위해 MariaDB와 같은 RDBMS
 
 1. 모든 노드의 ksanGW를 멈춘 뒤 ksanOSD를 멈춥니다.
 2. 모든 노드의 ksanGW와 ksanOSD를 v1.4.3으로 교체합니다.
+   * Docker로 설치한 경우: `/usr/local/ksan/etc/docker-compose/docker-compose.yml`에서 `infinistor/ksan-gw`와 `infinistor/ksan-osd`의 태그를 `1.4.3`으로 바꿉니다. 태그를 바꾸지 않으면 이전 버전이 계속 실행됩니다.
+   * jar 파일로 설치한 경우: `/usr/local/ksan/sbin`의 `ksanGW.jar`와 `ksanOSD.jar`를 v1.4.3 설치 파일에 있는 파일로 바꿉니다.
 3. 모든 노드의 ksanOSD를 시작한 뒤 ksanGW를 시작합니다.
 4. 객체 업로드, 다운로드, 삭제가 되는지 확인합니다.
 
