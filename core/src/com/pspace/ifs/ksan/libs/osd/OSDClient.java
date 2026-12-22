@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class OSDClient {
+	private static final int COMPLETION_TIMEOUT_MS = 30000;
 	private boolean isUsed;
 	private String host;
 	private Socket socket;
@@ -303,6 +304,22 @@ public class OSDClient {
 						+ OsdData.DELIMITER + partNo;
 		logger.debug(Constants.LOG_OSDCLIENT_DELETE_PART_HEADER, header);
 		sendHeader(header);
+	}
+
+	/**
+	 * OSD 가 요청 처리를 마칠 때까지 기다린다. OSD 는 응답이 없는 요청도 처리가 끝나면 연결을 닫는다.
+	 * 같은 파일에 대한 다음 요청이 먼저 처리되지 않게 할 때 사용한다.
+	 */
+	public void waitForCompletion() throws IOException {
+		int timeout = socket.getSoTimeout();
+		socket.setSoTimeout(COMPLETION_TIMEOUT_MS);
+		try {
+			while (socket.getInputStream().read() != -1) {
+				// 연결이 닫힐 때까지 읽는다.
+			}
+		} finally {
+			socket.setSoTimeout(timeout);
+		}
 	}
 
 	public OsdData partCopy(String srcDiskId, String srcObjId, String srcVersionId, String srcLength, String copySourceRange, String destPath, String destObjId, String partNo) throws IOException {

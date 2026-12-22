@@ -3262,7 +3262,8 @@ public class VFSObjectManager implements IObjectManager {
                     } else {
                         client.deletePart(meta.getPrimaryDisk().getPath(), meta.getObjId(), param.getUploadId(), param.getPartNumber());
                     }
-                    
+                    // 삭제가 끝나기 전에 새 파트를 올리면 늦은 삭제가 새 파트를 지운다.
+                    client.waitForCompletion();
                     client.close();
                 } catch (Exception e) {
                     PrintStack.logging(logger, e);
@@ -3299,6 +3300,8 @@ public class VFSObjectManager implements IObjectManager {
                         } else {
                             client.deletePart(meta.getReplicaDisk().getPath(), meta.getObjId(), param.getUploadId(), param.getPartNumber());
                         }
+                        // 삭제가 끝나기 전에 새 파트를 올리면 늦은 삭제가 새 파트를 지운다.
+                        client.waitForCompletion();
                         client.close();
                     } catch (Exception e) {
                         PrintStack.logging(logger, e);
