@@ -86,6 +86,22 @@ public class OSDClient {
 		}
 	}
 
+	/**
+	 * 보내던 쓰기를 취소하고 연결을 끊는다. 그냥 닫으면 OSD 는 정상 종료로 보고 받은 데까지 저장한다.
+	 * (aws-chunked 업로드는 정상일 때도 알린 길이보다 적게 보내므로 OSD 가 길이로 구분할 수 없다.)
+	 * linger 0 으로 닫으면 RST 가 가서 OSD 의 읽기가 오류로 끝난다.
+	 */
+	public void abort() {
+		if (socket != null) {
+			try {
+				socket.setSoLinger(true, 0);
+			} catch (IOException e) {
+				logger.error(Constants.LOG_OSDCLIENT_SOCKET_ERROR, e.getMessage());
+			}
+		}
+		close();
+	}
+
 	private void setByPassOut(OutputStream out) {
 		byPassOut = out;
 	}

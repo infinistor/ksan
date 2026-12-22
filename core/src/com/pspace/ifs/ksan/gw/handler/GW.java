@@ -104,6 +104,8 @@ public class GW {
 		HttpConfiguration httpConfig = new HttpConfiguration();
 		// Configure the HTTP support, for example:
 		httpConfig.setSendServerVersion(false);
+		// 켜지 않으면 Jetty 가 "charset=utf-8" 을 "charset=UTF-8" 로 바꿔 넘겨 서명이 맞지 않는다.
+		httpConfig.setHeaderCacheCaseSensitive(true);
 		SecureRequestCustomizer src = new SecureRequestCustomizer();
 		src.setSniHostCheck(false);
 		httpConfig.addCustomizer(src);

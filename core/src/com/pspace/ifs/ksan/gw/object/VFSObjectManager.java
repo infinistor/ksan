@@ -19,6 +19,7 @@ import com.pspace.ifs.ksan.gw.identity.S3Parameter;
 import com.pspace.ifs.ksan.gw.object.S3Object;
 import com.pspace.ifs.ksan.gw.object.S3Range;
 import com.pspace.ifs.ksan.gw.object.objmanager.ObjManagers;
+import com.pspace.ifs.ksan.gw.sign.ContentSha256MismatchException;
 import com.pspace.ifs.ksan.objmanager.ObjManagerException.ResourceNotFoundException;
 import com.pspace.ifs.ksan.gw.utils.GWConfig;
 import com.pspace.ifs.ksan.gw.utils.GWConstants;
@@ -219,6 +220,7 @@ public class VFSObjectManager implements IObjectManager {
         boolean isCacheReplica = false;
         boolean isBorrowOsdPrimary = false;
         boolean isBorrowOsdReplica = false;
+        boolean isCompleted = false;
 
         try {
             // MD5
@@ -393,6 +395,10 @@ public class VFSObjectManager implements IObjectManager {
             s3Object.setDeleteMarker(GWConstants.OBJECT_TYPE_FILE);
             s3Object.setSavePrimary(isAvailablePrimary);
             s3Object.setSaveReplica(isAvailableReplica);
+            isCompleted = true;
+        } catch (ContentSha256MismatchException e) {
+            logger.error(e.getMessage());
+            throw new GWException(GWErrorCode.X_AMZ_CONTENT_S_H_A_256_MISMATCH, param);
         } catch (IOException e) {
             PrintStack.logging(logger, e);
             throw new GWException(GWErrorCode.SERVER_ERROR, param);
@@ -403,7 +409,12 @@ public class VFSObjectManager implements IObjectManager {
             PrintStack.logging(logger, e);
             throw new GWException(GWErrorCode.SERVER_ERROR, param);
         } finally {
-            if (isAvailablePrimary) {
+            if (!isCompleted) {
+                // 본문을 끝까지 받지 못했거나 해시가 다르다. 기존 객체를 바꾸지 않는다.
+                discardWrite(osdClientPrimary, ctrPrimary != null ? ctrPrimary : fosPrimary);
+                discardWrite(osdClientReplica, ctrReplica != null ? ctrReplica : fosReplica);
+            }
+            if (isCompleted && isAvailablePrimary) {
                 try {
                     if (filePrimary == null) {
                         osdClientPrimary.putFlush();
@@ -452,7 +463,7 @@ public class VFSObjectManager implements IObjectManager {
                     throw new GWException(GWErrorCode.SERVER_ERROR, param);
                 }
             }
-            if (isAvailableReplica) {
+            if (isCompleted && isAvailableReplica) {
                 try {
                     if (fileReplica == null) {
                         osdClientReplica.putFlush();
@@ -507,6 +518,23 @@ public class VFSObjectManager implements IObjectManager {
         }
 
         return s3Object;
+    }
+
+    /**
+     * 끝까지 받지 못한 쓰기를 멈춘다. 최종 위치로 옮기지 않으므로 기존 객체는 그대로 남는다.
+     * 쓰던 파일은 지우지 않는다. 같은 객체나 파트의 재시도가 같은 경로를 쓰므로, 늦은 삭제가 새 데이터를 지울 수 있다.
+     */
+    private void discardWrite(OSDClient osdClient, OutputStream out) {
+        if (osdClient != null) {
+            osdClient.abort();
+        }
+        if (out != null) {
+            try {
+                out.close();
+            } catch (IOException e) {
+                PrintStack.logging(logger, e);
+            }
+        }
     }
 
     @Override
@@ -1151,6 +1179,7 @@ public class VFSObjectManager implements IObjectManager {
         boolean isCacheReplica = false;
         boolean isBorrowOsdPrimary = false;
         boolean isBorrowOsdReplica = false;
+        boolean isCompleted = false;
 
         try {
             // MD5
@@ -1250,6 +1279,10 @@ public class VFSObjectManager implements IObjectManager {
             s3Object.setFileSize(totalReads);
             s3Object.setLastModified(new Date());
             s3Object.setDeleteMarker(GWConstants.OBJECT_TYPE_FILE);
+            isCompleted = true;
+        } catch (ContentSha256MismatchException e) {
+            logger.error(e.getMessage());
+            throw new GWException(GWErrorCode.X_AMZ_CONTENT_S_H_A_256_MISMATCH, param);
         } catch (IOException e) {
             PrintStack.logging(logger, e);
             throw new GWException(GWErrorCode.SERVER_ERROR, param);
@@ -1260,7 +1293,11 @@ public class VFSObjectManager implements IObjectManager {
             PrintStack.logging(logger, e);
             throw new GWException(GWErrorCode.SERVER_ERROR, param);
         } finally {
-            if (isAvailablePrimary) {
+            if (!isCompleted) {
+                discardWrite(osdClientPrimary, fosPrimary);
+                discardWrite(osdClientReplica, fosReplica);
+            }
+            if (isCompleted && isAvailablePrimary) {
                 try {
                     if (fosPrimary == null) {
                         osdClientPrimary.putFlush();
@@ -1286,7 +1323,7 @@ public class VFSObjectManager implements IObjectManager {
                     throw new GWException(GWErrorCode.SERVER_ERROR, param);
                 }
             }
-            if (isAvailableReplica) {
+            if (isCompleted && isAvailableReplica) {
                 try {
                     if (fosReplica == null) {
                         osdClientReplica.putFlush();

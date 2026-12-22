@@ -188,6 +188,9 @@ public class UploadPart extends S3Request {
 			objMeta.setEtag(s3Object.getEtag());
 		} catch (Exception e) {
 			PrintStack.logging(logger, e);
+			if (e instanceof GWException && ((GWException) e).getError() == GWErrorCode.X_AMZ_CONTENT_S_H_A_256_MISMATCH) {
+				throw (GWException) e;
+			}
 			throw new GWException(GWErrorCode.INTERNAL_SERVER_ERROR, s3Parameter);
 		}
 		

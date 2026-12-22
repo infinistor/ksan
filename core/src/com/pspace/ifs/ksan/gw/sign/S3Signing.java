@@ -16,6 +16,7 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
 import java.util.Base64;
@@ -55,6 +56,9 @@ import com.pspace.ifs.ksan.objmanager.ObjManagerException.ResourceNotFoundExcept
 
 public class S3Signing {
 	private static final Logger logger = LoggerFactory.getLogger(S3Signing.class);
+	/** 이 크기까지는 본문을 메모리에 올려 해시를 확인한다. */
+	private static final long MAX_BUFFERED_PAYLOAD = 1048576;
+	private static final String SHA_256 = "SHA-256";
 	S3Parameter s3Parameter;
 	
 	public S3Signing(S3Parameter s3Parameter) {
@@ -345,6 +349,7 @@ public class S3Signing {
 		
 		String credential = user.getAccessSecret();
 		String expectedSignature = null;
+		String payloadHash = null;
 
 		// When presigned url is generated, it doesn't consider service path
 		//String uriForSigning = presignedUrl ? uri : uri;
@@ -366,7 +371,7 @@ public class S3Signing {
 		} else {
 			String contentSha256 = s3Parameter.getRequest().getHeader(GWConstants.X_AMZ_CONTENT_SHA256);
 			byte[] payload = null;
-			int skip = 0;
+			boolean checkPayloadHash = false;
 
 			if (s3Parameter.getRequest().getParameter(GWConstants.X_AMZ_ALGORITHM) != null) {
 				payload = new byte[0];
@@ -377,61 +382,41 @@ public class S3Signing {
 			} else if (GWConstants.UNSIGNED_PAYLOAD.equals(contentSha256)) {
 				payload = new byte[0];
 			} else {
-				logger.info(GWConstants.LOG_S3SIGNING_PATH_LENGTH, path.length);
-				if (s3Parameter.getRequest().getMethod().equals(GWConstants.METHOD_PUT) && path.length > 2) {
-					skip = 1;
-				}
-
-				List<String> subresources = Collections.list(s3Parameter.getRequest().getParameterNames());
-				Collections.sort(subresources);
-				// for (String subresource : subresources) {
-				// 	if ("tag-index".contains(subresource)) {
-				// 		skip = 1;
-				// 		break;
-				// 	}
-				// }
-
-				if(skip == 0) {
+				long contentLength = s3Parameter.getRequest().getContentLengthLong();
+				if (GWConstants.METHOD_PUT.equals(s3Parameter.getRequest().getMethod()) && contentLength > MAX_BUFFERED_PAYLOAD) {
+					// 큰 본문은 메모리에 올리지 않는다. 서명은 클라이언트가 보낸 해시로 먼저 확인하고,
+					// 그 해시가 실제 본문과 맞는지는 본문을 읽는 동안 ContentSha256InputStream 이 확인한다.
+					deferPayloadHash(contentSha256, contentLength);
+				} else {
 					try {
-						payload = ByteStreams.toByteArray(ByteStreams.limit(s3Parameter.getInputStream(), 1048576 + 1));
+						payload = ByteStreams.toByteArray(ByteStreams.limit(s3Parameter.getInputStream(), MAX_BUFFERED_PAYLOAD + 1));
 					} catch (IOException e) {
 						PrintStack.logging(logger, e);
+						throw new GWException(GWErrorCode.BAD_REQUEST, e, s3Parameter);
 					}
-					
-					if (payload != null) {
-						s3Parameter.setInputStream(new ByteArrayInputStream(payload));
-					}
+					s3Parameter.setInputStream(new ByteArrayInputStream(payload));
+					checkPayloadHash = contentSha256 != null;
 				}
 			}
 
-			if(skip == 1) {
-				expectedSignature = authHeader.signature;
-			} else {
-				try {
-					expectedSignature = s3Signature.createAuthorizationSignatureV4(// v4 sign
-							s3Parameter.getRequest(), authHeader, payload, uriForSigning, credential);
-					
-					String xffValue = s3Parameter.getRequest().getHeader(GWConstants.X_FORWARDED_FOR);
-					if (!Strings.isNullOrEmpty(xffValue)) {
-						String[] xffs = GWUtils.xffncr(xffValue.split(GWConstants.COMMA));
-						if (xffs.length < 4) {
-							for (String xff : xffs) {
-								expectedSignature = s3Signature.createAuthorizationSignatureV4XFF(
-									s3Parameter.getRequest(), authHeader, payload, uriForSigning, credential, xff, s3Parameter);
-								
-									if (GWUtils.constantTimeEquals(expectedSignature, authHeader.signature)) {
-									break;
-								}
-							}
-						}
-					}
-				} catch (InvalidKeyException | NoSuchAlgorithmException e) {
-					PrintStack.logging(logger, e);
-					throw new GWException(GWErrorCode.INVALID_ARGUMENT, e, s3Parameter);
-				} catch (IOException e) {
-					PrintStack.logging(logger, e);
-					throw new GWException(GWErrorCode.INVALID_ARGUMENT, e, s3Parameter);
+			try {
+				expectedSignature = createSignatureV4(s3Signature, authHeader, payload, uriForSigning, credential);
+
+				// uri 는 겹친 슬래시를 하나로 줄인 값이다. 클라이언트가 "//" 가 든 키를 보낸 대로 서명했으면 원래 URI 로 확인한다.
+				String rawUri = s3Parameter.getRequest().getRequestURI();
+				if (!uriForSigning.equals(rawUri) && !GWUtils.constantTimeEquals(expectedSignature, authHeader.signature)) {
+					expectedSignature = createSignatureV4(s3Signature, authHeader, payload, rawUri, credential);
 				}
+
+				if (checkPayloadHash) {
+					payloadHash = BaseEncoding.base16().lowerCase().encode(MessageDigest.getInstance(SHA_256).digest(payload));
+				}
+			} catch (InvalidKeyException | NoSuchAlgorithmException e) {
+				PrintStack.logging(logger, e);
+				throw new GWException(GWErrorCode.INVALID_ARGUMENT, e, s3Parameter);
+			} catch (IOException e) {
+				PrintStack.logging(logger, e);
+				throw new GWException(GWErrorCode.INVALID_ARGUMENT, e, s3Parameter);
 			}
 		}
 
@@ -440,12 +425,57 @@ public class S3Signing {
 			logger.error("authorization:{}, requestURI:{}", s3Parameter.getAuthorization(), s3Parameter.getRequestURI());
 			throw new GWException(GWErrorCode.SIGNATURE_DOES_NOT_MATCH, s3Parameter);
 		}
+
+		if (payloadHash != null && !payloadHash.equalsIgnoreCase(s3Parameter.getRequest().getHeader(GWConstants.X_AMZ_CONTENT_SHA256))) {
+			logger.error("x-amz-content-sha256 does not match the body. requestURI:{}", s3Parameter.getRequestURI());
+			throw new GWException(GWErrorCode.X_AMZ_CONTENT_S_H_A_256_MISMATCH, s3Parameter);
+		}
 		
 		s3Parameter.setUser(user);
 		
 		return new S3Parameter(s3Parameter);
 	}
 	
+	private String createSignatureV4(S3Signature s3Signature, S3AuthorizationHeader authHeader, byte[] payload, String uri, String credential)
+			throws InvalidKeyException, IOException, NoSuchAlgorithmException, GWException {
+		String signature = s3Signature.createAuthorizationSignatureV4(
+				s3Parameter.getRequest(), authHeader, payload, uri, credential);
+		if (GWUtils.constantTimeEquals(signature, authHeader.signature)) {
+			return signature;
+		}
+
+		// 프록시가 X-Forwarded-For 를 바꿨는데 클라이언트가 그 헤더를 서명에 넣은 경우
+		String xffValue = s3Parameter.getRequest().getHeader(GWConstants.X_FORWARDED_FOR);
+		if (!Strings.isNullOrEmpty(xffValue)) {
+			String[] xffs = GWUtils.xffncr(xffValue.split(GWConstants.COMMA));
+			if (xffs.length < 4) {
+				for (String xff : xffs) {
+					signature = s3Signature.createAuthorizationSignatureV4XFF(
+							s3Parameter.getRequest(), authHeader, payload, uri, credential, xff, s3Parameter);
+					if (GWUtils.constantTimeEquals(signature, authHeader.signature)) {
+						break;
+					}
+				}
+			}
+		}
+		return signature;
+	}
+
+	/** 본문을 읽는 동안 서명된 해시와 비교하도록 입력 스트림을 바꾼다. */
+	private void deferPayloadHash(String contentSha256, long contentLength) throws GWException {
+		if (Strings.isNullOrEmpty(contentSha256)) {
+			throw new GWException(GWErrorCode.INVALID_REQUEST, "Missing required header for this request: x-amz-content-sha256", s3Parameter);
+		}
+		if (!contentSha256.matches("[0-9a-fA-F]{64}")) {
+			throw new GWException(GWErrorCode.INVALID_ARGUMENT, "x-amz-content-sha256 is not supported: " + contentSha256, s3Parameter);
+		}
+		try {
+			s3Parameter.setInputStream(new ContentSha256InputStream(s3Parameter.getInputStream(), contentSha256, contentLength));
+		} catch (NoSuchAlgorithmException e) {
+			throw new GWException(GWErrorCode.SERVER_ERROR, e, s3Parameter);
+		}
+	}
+
 	public String uriReconstructer(String uri, String hostHeader, Optional<String> virtualHost) {
 		if (hostHeader != null && virtualHost.isPresent()) {
 			hostHeader = HostAndPort.fromString(hostHeader).getHost();
