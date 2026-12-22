@@ -40,11 +40,9 @@ KSAN은 AWS S3 호환 API를 기본적으로 제공하고 개발 로드맵에 �
 
 현재 KSAN에서 지원하는 AZURE BLOB 호환 API는 이 문서([AZURE BLOB Compatible API List](http://vpn.pspace.com:3000/share/d3d24a01-5795-4398-8d90-6c7078efb227/doc/ksangw-blob-apis-2uUmS24H5E))를 참조해 주십시오.
 
-현재 KSAN에서 지원하는 GCP Cloud Storage 호환 API는 이 문서([GCP Cloud Storage Compatible API List](http://vpn.pspace.com:3000/share/d3d24a01-5795-4398-8d90-6c7078efb227/doc/ksangw-gcp-storage-apis-yo5cfooY0K))를 참조해 주십시오.
-
 ℹ️ Microsoft Azure API 및 Google Cloud API는 각각 2022년, 2023년에 단계적으로 공개 및 지원되었습니다.
 
-ℹ️ Microsoft Azure API는 v1.2.0부터 지원합니다. Google Cloud API는 v1.3.1부터 지원합니다.
+ℹ️ Microsoft Azure API는 v1.2.0부터 지원합니다. Google Cloud Storage JSON API(`/storage/v1/`)는 v1.3.1부터 v1.4.2까지 제공했으며, 인증을 지원하지 않는 보안 문제로 v1.4.3부터 제공하지 않습니다.
 
 <br><br>
 
