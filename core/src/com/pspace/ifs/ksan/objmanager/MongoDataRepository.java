@@ -859,11 +859,20 @@ public class MongoDataRepository implements DataRepository{
         if (multip == null)
             return -1;
         
+        // 같은 파트를 다시 올리면 다른 디스크에 저장될 수 있으므로 디스크도 함께 바꾼다.
+        String replicaDiskId;
+        try {
+            replicaDiskId = mt.getReplicaDisk().getId();
+        } catch (ResourceNotFoundException ex) {
+            replicaDiskId = "";
+        }
         multip.updateOne(Filters.and(eq(BUCKETNAME, mt.getBucket()), eq(UPLOADID, uploadid), eq(PARTNO, partNo)), Updates.combine(
                 Updates.set(COMPLETED, iscompleted),
                 Updates.set(META, mt.getMeta()),
                 Updates.set(ETAG, mt.getEtag()),
-                Updates.set(SIZE, mt.getSize())
+                Updates.set(SIZE, mt.getSize()),
+                Updates.set(PDISKID, mt.getPrimaryDisk().getId()),
+                Updates.set(RDISKID, replicaDiskId)
                 ));
         return 0;
     }

@@ -1009,8 +1009,15 @@ public class MysqlDataRepository implements DataRepository{
         pstUpdateMultiPart.setString( 2, mt.getMeta());
         pstUpdateMultiPart.setString( 3, mt.getEtag());
         pstUpdateMultiPart.setLong(   4, mt.getSize());
-        pstUpdateMultiPart.setString(5, uploadid);
-        pstUpdateMultiPart.setInt(6, partNo);
+        // 같은 파트를 다시 올리면 다른 디스크에 저장될 수 있으므로 디스크도 함께 바꾼다.
+        pstUpdateMultiPart.setString(5, mt.getPrimaryDisk().getId());
+        try {
+            pstUpdateMultiPart.setString(6, mt.getReplicaDisk().getId());
+        } catch (ResourceNotFoundException ex) {
+            pstUpdateMultiPart.setString(6, "");
+        }
+        pstUpdateMultiPart.setString(7, uploadid);
+        pstUpdateMultiPart.setInt(8, partNo);
         pstUpdateMultiPart.execute();
 	logger.debug("[updateMultipartUpload] bucketName : {} uploadid :{} partNo :{}  iscompleted :{} etag :{}", mt.getBucket(), uploadid, partNo, false, mt.getEtag());
         return 0;

@@ -67,6 +67,7 @@ public class GWConfig {
 
     private String logging;
     private boolean isLogging;
+    private boolean isAzure;
     private long maxLoggingThreads = GWConstants.LOGGER_MAX_THREADS;
 
     private static final String VERSION = "version";
@@ -95,6 +96,7 @@ public class GWConfig {
     private static final String CACHE_PATH = "cache_diskpath";
     // private static final String CACHE_FILE_SIZE = "gw.cache_file_size";
     private static final String EVENT_LOG = "logging";
+    private static final String AZURE = "azure";
     private static final String LOGGER_MAX_THREADS = "logger_max_threads";
 
     private static final String EQUAL = "=";
@@ -390,6 +392,11 @@ public class GWConfig {
         return isLogging;
     }
 
+    /** Azure Blob 호환 포트를 여는지. 설정이 없으면 열지 않는다. */
+    public boolean isAzure() {
+        return isAzure;
+    }
+
     public int getLoggerMaxThreads() {
         return (int)maxLoggingThreads;
     }
@@ -520,6 +527,8 @@ public class GWConfig {
             isLogging = true;
         }
 
+        isAzure = ON.equalsIgnoreCase((String)jsonConfig.get(AZURE));
+
         // setDbRepository((String)jsonConfig.get(DB_REPOSITORY));
         // setDbHost((String)jsonConfig.get(DB_HOST));
         // setDatabase((String)jsonConfig.get(DB_NAME));
@@ -577,6 +586,7 @@ public class GWConfig {
                 fileWriter.write(MAX_LIST_SIZE + EQUAL + maxListSize + "\n");
                 fileWriter.write(MAX_TIMESKEW + EQUAL + maxTimeSkew + "\n");
                 fileWriter.write(EVENT_LOG + EQUAL + logging + "\n");
+                fileWriter.write(AZURE + EQUAL + (isAzure ? ON : OFF) + "\n");
                 // fileWriter.write(REPLICATION + EQUAL + replicaCount + "\n");
                 fileWriter.write(OSD_PORT + EQUAL + osdPort + "\n");
                 fileWriter.write(JETTY_MAX_THREADS + EQUAL + jettyMaxThreads + "\n");

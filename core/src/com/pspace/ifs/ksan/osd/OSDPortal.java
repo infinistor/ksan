@@ -18,6 +18,7 @@ import com.pspace.ifs.ksan.libs.DiskManager;
 import com.pspace.ifs.ksan.libs.HeartbeatManager;
 import com.pspace.ifs.ksan.libs.PrintStack;
 import com.pspace.ifs.ksan.libs.config.AgentConfig;
+import com.pspace.ifs.ksan.libs.KsanUtils;
 import com.pspace.ifs.ksan.libs.disk.Disk;
 import com.pspace.ifs.ksan.libs.disk.DiskPool;
 import com.pspace.ifs.ksan.libs.disk.Server;
@@ -51,6 +52,9 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 
 class ConfigUpdateCallback implements MQCallback{
 	private static final Logger logger = LoggerFactory.getLogger(ConfigUpdateCallback.class);
@@ -293,6 +297,7 @@ public class OSDPortal {
 					DiskManager.getInstance().addDiskPool(diskPool);
 				}
 				DiskManager.getInstance().configure();
+				setAllowedDiskPaths();
 				DiskManager.getInstance().saveFile();
 				isAppliedDiskpools = true;
 				return;
@@ -302,6 +307,30 @@ public class OSDPortal {
 			throw new RuntimeException(e);
 		}
     }
+
+	/** 이 서버에 등록된 디스크 경로만 요청에서 쓸 수 있게 한다. */
+	private void setAllowedDiskPaths() {
+		List<String> localPaths = new ArrayList<String>();
+		List<String> allPaths = new ArrayList<String>();
+		for (DiskPool pool : DiskManager.getInstance().getDiskPoolList()) {
+			for (Server server : pool.getServerList()) {
+				boolean isLocal = Objects.equals(server.getId(), agentConfig.getServerId()) || Objects.equals(server.getIp(), KsanUtils.getLocalIP());
+				for (Disk disk : server.getDiskList()) {
+					allPaths.add(disk.getPath());
+					if (isLocal) {
+						localPaths.add(disk.getPath());
+					}
+				}
+			}
+		}
+		if (localPaths.isEmpty()) {
+			// ServerId 와 IP 로 이 서버를 찾지 못해도 서비스가 멈추지 않게, 등록된 전체 디스크 경로로 제한한다.
+			logger.warn("local server is not found in diskpools. serverId : {}, ip : {}", agentConfig.getServerId(), KsanUtils.getLocalIP());
+			OsdPathGuard.setDiskPaths(allPaths);
+		} else {
+			OsdPathGuard.setDiskPaths(localPaths);
+		}
+	}
 
 	public String getServiceId() {
 		return serviceId;

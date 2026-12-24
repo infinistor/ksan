@@ -89,7 +89,7 @@ public class S3UserManager {
 
     public void printUsers() {
         for (S3User user : userSet) {
-            logger.info("Id:{}, Name:{}, Email:{}, AccessKey:{}, SecretKey:{}", user.getUserId(), user.getUserName(), user.getUserEmail(), user.getAccessKey(), user.getAccessSecret());
+            logger.info("Id:{}, Name:{}, Email:{}, AccessKey:{}", user.getUserId(), user.getUserName(), user.getUserEmail(), user.getAccessKey());
             for (HashMap<String, String> map : user.getUserDiskpools()) {
                 logger.info("{}, {}", map.get(S3User.USER_DISK_POOLS_DISKPOOL_ID), map.get(S3User.USER_DISK_POOLS_STORAGE_CLASS));
             }

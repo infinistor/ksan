@@ -20,6 +20,7 @@ import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -235,6 +236,18 @@ final public class S3Signature {
                 startHeaders + 1, endSigned));
     }
 
+    /** Jetty 는 헤더 값을 ISO-8859-1 로 읽는다. UTF-8 로 보낸 값(한글 메타데이터 등)은 되돌려야 서명이 맞는다. */
+    private static String decodeHeaderValue(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) > 0xFF) {
+                return value;
+            }
+        }
+        byte[] bytes = value.getBytes(StandardCharsets.ISO_8859_1);
+        String decoded = new String(bytes, StandardCharsets.UTF_8);
+        return Arrays.equals(decoded.getBytes(StandardCharsets.UTF_8), bytes) ? decoded : value;
+    }
+
     private String buildCanonicalHeaders(HttpServletRequest request,
             List<String> signedHeaders) {
         List<String> headers = new ArrayList<>();
@@ -249,7 +262,7 @@ final public class S3Signature {
             headerWithValue.append(header);
             headerWithValue.append(GWConstants.COLON);
             for (String value : Collections.list(request.getHeaders(header))) {
-                value = value.trim();
+                value = decodeHeaderValue(value).trim();
                 if (!value.startsWith(GWConstants.DOUBLE_QUOTE)) {
                     value = value.replaceAll(GWConstants.BACKSLASH_S_PLUS, GWConstants.SPACE);
                 }
@@ -492,7 +505,7 @@ final public class S3Signature {
                 headerWithValue.append(header);
                 headerWithValue.append(GWConstants.COLON);
                 for (String value : Collections.list(request.getHeaders(header))) {
-                    value = value.trim();
+                    value = decodeHeaderValue(value).trim();
                     if (!value.startsWith(GWConstants.DOUBLE_QUOTE)) {
                         value = value.replaceAll(GWConstants.BACKSLASH_S_PLUS, GWConstants.SPACE);
                     }

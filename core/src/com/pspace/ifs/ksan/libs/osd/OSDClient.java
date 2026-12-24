@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class OSDClient {
+	private static final int COMPLETION_TIMEOUT_MS = 30000;
 	private boolean isUsed;
 	private String host;
 	private Socket socket;
@@ -83,6 +84,22 @@ public class OSDClient {
 				socket = null;
 			}
 		}
+	}
+
+	/**
+	 * 보내던 쓰기를 취소하고 연결을 끊는다. 그냥 닫으면 OSD 는 정상 종료로 보고 받은 데까지 저장한다.
+	 * (aws-chunked 업로드는 정상일 때도 알린 길이보다 적게 보내므로 OSD 가 길이로 구분할 수 없다.)
+	 * linger 0 으로 닫으면 RST 가 가서 OSD 의 읽기가 오류로 끝난다.
+	 */
+	public void abort() {
+		if (socket != null) {
+			try {
+				socket.setSoLinger(true, 0);
+			} catch (IOException e) {
+				logger.error(Constants.LOG_OSDCLIENT_SOCKET_ERROR, e.getMessage());
+			}
+		}
+		close();
 	}
 
 	private void setByPassOut(OutputStream out) {
@@ -305,6 +322,22 @@ public class OSDClient {
 		sendHeader(header);
 	}
 
+	/**
+	 * OSD 가 요청 처리를 마칠 때까지 기다린다. OSD 는 응답이 없는 요청도 처리가 끝나면 연결을 닫는다.
+	 * 같은 파일에 대한 다음 요청이 먼저 처리되지 않게 할 때 사용한다.
+	 */
+	public void waitForCompletion() throws IOException {
+		int timeout = socket.getSoTimeout();
+		socket.setSoTimeout(COMPLETION_TIMEOUT_MS);
+		try {
+			while (socket.getInputStream().read() != -1) {
+				// 연결이 닫힐 때까지 읽는다.
+			}
+		} finally {
+			socket.setSoTimeout(timeout);
+		}
+	}
+
 	public OsdData partCopy(String srcDiskId, String srcObjId, String srcVersionId, String srcLength, String copySourceRange, String destPath, String destObjId, String partNo) throws IOException {
 		String header = OsdData.PART_COPY 
 						+ OsdData.DELIMITER + srcDiskId 
@@ -417,18 +450,8 @@ public class OSDClient {
 	}
 
 	private void sendHeader(String header) throws IOException {
-		byte[] buffer = header.getBytes(StandardCharsets.UTF_8);
-        String strLength = Integer.toString(buffer.length);
-        byte[] lengthBuffer = strLength.getBytes(StandardCharsets.UTF_8);
-
-		byte length = (byte)lengthBuffer.length;
-		logger.debug("socket : {} send header size : {}", socket.getRemoteSocketAddress().toString(), buffer.length);
-		socket.getOutputStream().write(length);
-        socket.getOutputStream().write(lengthBuffer, 0, length);
-		
-		socket.getOutputStream().write(buffer, 0, buffer.length);
-		socket.getOutputStream().flush();
-		logger.info("send header size : {}", buffer.length);
+		OsdAuth.sendHeader(socket, header);
+		logger.info("send header size : {}", header.length());
 	}
 
 	private OsdData receiveData() throws IOException {

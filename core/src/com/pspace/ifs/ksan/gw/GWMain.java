@@ -29,6 +29,7 @@ import com.pspace.ifs.ksan.libs.HeartbeatManager;
 import com.pspace.ifs.ksan.libs.KsanUtils;
 import com.pspace.ifs.ksan.libs.PrintStack;
 import com.pspace.ifs.ksan.libs.config.AgentConfig;
+import com.pspace.ifs.ksan.gw.utils.GWConfig;
 import com.pspace.ifs.ksan.gw.utils.GWPortal;
 
 import org.slf4j.Logger;
@@ -65,6 +66,34 @@ public class GWMain {
 		// Locale.setDefault(Locale.KOREA);
 
 		logger.info(GWConstants.LOG_GW_START);
+		gw = new GW();
+
+		try {
+			gw.init();
+			if (GWConfig.getInstance().isAzure()) {
+				startAzure();
+			}
+			gw.start();
+			gw.join();
+			logger.error(GWConstants.STOP_KSAN_GW);
+		} catch (IllegalStateException e) {
+			PrintStack.logging(logger, e);
+			try {
+				gw.stop();
+			} catch (Exception ex) {
+				PrintStack.logging(logger, ex);
+			}
+		} catch (Exception e) {
+			PrintStack.logging(logger, e);
+			try {
+				gw.stop();
+			} catch (Exception ex) {
+				PrintStack.logging(logger, ex);
+			}
+		}
+	}
+
+	private static void startAzure() {
 		Thread thread = new Thread() {
 			@Override
 			public void run() {
@@ -92,29 +121,6 @@ public class GWMain {
 			}
 		};
 		thread.start();
-
-		gw = new GW();
-
-		try {
-			gw.init();
-			gw.start();
-			gw.join();
-			logger.error(GWConstants.STOP_KSAN_GW);
-		} catch (IllegalStateException e) {
-			PrintStack.logging(logger, e);
-			try {
-				gw.stop();
-			} catch (Exception ex) {
-				PrintStack.logging(logger, ex);
-			}
-		} catch (Exception e) {
-			PrintStack.logging(logger, e);
-			try {
-				gw.stop();
-			} catch (Exception ex) {
-				PrintStack.logging(logger, ex);
-			}
-		}
 	}
 
 	private static PrintStream createLoggerErrorPrintStream() {

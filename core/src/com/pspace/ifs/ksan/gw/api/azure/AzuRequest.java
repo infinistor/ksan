@@ -50,6 +50,24 @@ public abstract class AzuRequest {
 
     public abstract void process() throws AzuException;
 
+    /** 인증된 사용자가 컨테이너의 소유자인지 확인한다. 새 컨테이너를 만드는 요청만 재정의한다. */
+    public void checkContainerOwner() throws AzuException {
+		if (azuParameter.getUser() == null) {
+			throw new AzuException(AzuErrorCode.ACCESS_DENIED, azuParameter);
+		}
+
+		String containerName = azuParameter.getContainerName();
+		if (containerName == null || containerName.isEmpty()) {
+			return;
+		}
+
+		initContainerInfo(containerName);
+		if (!azuParameter.getUser().getUserId().equals(container.getUserId())) {
+			logger.error("access denied. container : {}, user : {}", containerName, azuParameter.getUser().getUserName());
+			throw new AzuException(AzuErrorCode.ACCESS_DENIED, azuParameter);
+		}
+	}
+
     protected boolean isExistContainer(String containerName) throws AzuException {
 		boolean result = false;
 		try {

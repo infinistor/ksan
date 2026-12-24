@@ -224,14 +224,14 @@ public class KsanUtils {
 
         File objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return false;
             }
         }
         sb.append(makeDirectorySub(objId.substring(2, 4)));
         objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return false;
             }
         }
@@ -249,7 +249,7 @@ public class KsanUtils {
         sb.append(uploadId);
         objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return false;
             }
         }
@@ -265,14 +265,14 @@ public class KsanUtils {
 
         File objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }
         sb.append(makeDirectorySub(objId.substring(2, 4)));
         objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }
@@ -290,7 +290,7 @@ public class KsanUtils {
         sb.append(uploadId);
         objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }
@@ -355,7 +355,7 @@ public class KsanUtils {
         File objDir = new File(sb.toString());
         logger.info("obj dir : {}", objDir.getAbsolutePath());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }
@@ -363,7 +363,7 @@ public class KsanUtils {
         objDir = new File(sb.toString());
         logger.info("obj dir : {}", objDir.getAbsolutePath());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }
@@ -423,14 +423,14 @@ public class KsanUtils {
 
         File objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }
         sb.append(makeDirectorySub(objId.substring(2, 4)));
         objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }
@@ -504,7 +504,7 @@ public class KsanUtils {
 
         File objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }
@@ -512,7 +512,7 @@ public class KsanUtils {
         sb.append(makeDirectorySub(fileName.substring(2, 4)));
         objDir = new File(sb.toString());
         if (!objDir.exists()) {
-            if (!objDir.mkdir()) {
+            if (!objDir.mkdir() && !objDir.isDirectory()) {
                 return null;
             }
         }

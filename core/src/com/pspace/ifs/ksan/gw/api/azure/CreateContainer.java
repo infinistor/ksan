@@ -39,6 +39,11 @@ public class CreateContainer extends AzuRequest {
     }
 
     @Override
+    public void checkContainerOwner() throws AzuException {
+        // 아직 없는 컨테이너이므로 소유자를 확인하지 않는다. 이미 있으면 process 에서 거부한다.
+    }
+
+    @Override
     public void process() throws AzuException {
         logger.info(AzuConstants.LOG_CREATE_CONTAINER_START);
         String containerName = azuParameter.getContainerName();
